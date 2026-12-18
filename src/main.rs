@@ -1,9 +1,21 @@
 use std::fs;
 use std::io;
 use std::num;
-use std::env;
+use clap::Parser;
 
-fn read_binary(path: &str) -> Result<Vec<u8>, io::Error> {
+#[derive(Parser)]
+struct Cli {
+    #[arg(short, long, conflicts_with = "string")]
+    bytes: bool,
+
+    #[arg(short, long, conflicts_with = "bytes")]
+    string: bool,
+
+    pattern: String,
+    path: std::path::PathBuf,
+}
+
+fn read_binary(path: &std::path::PathBuf) -> Result<Vec<u8>, io::Error> {
     let bytes = fs::read(path);
     
     return bytes;
@@ -43,18 +55,17 @@ fn print_finds(offsets: &[usize], pattern: &str) {
 }
 
 fn main(){
-    if env::args().count() == 1 {
-        eprintln!("Usage: findmike 'path' 'pattern'");
-        return;
-    }
+    let args = Cli::parse();
+    println!("pattern: {:?}, path: {:?}", args.pattern, args.path);
 
-    let path = env::args().nth(1).expect("No path provided");
-    let pattern = env::args().nth(2).expect("No pattern provided");
-
-    let file_bytes: Vec<u8> = read_binary(&path).expect("Failed to read binary");
-    let pattern_bytes: Vec<u8> = parse_pattern(&pattern).expect("Failed to parse pattern");
+    let file_bytes: Vec<u8> = read_binary(&args.path).expect("Failed to read binary");
+    let pattern_bytes = if args.string {
+        args.pattern.as_bytes().to_vec()
+    } else {
+        parse_pattern(&args.pattern).expect("Invalid hex pattern")
+    };
 
     let offsets = find_pattern(&file_bytes, &pattern_bytes);
 
-    print_finds(&offsets, &pattern);
+    print_finds(&offsets, &args.pattern);
 }
