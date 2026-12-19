@@ -4,6 +4,16 @@ use std::num;
 use clap::Parser;
 
 #[derive(Parser)]
+#[command(
+    name = "mlch",
+    version,
+    about = "Search for byte patterns and strings in binary files",
+    arg_required_else_help = true,
+    override_usage = "mlch [-b | -s] <PATTERN> <PATH>",
+    after_help = "Examples:
+    mlch -b \"FF ?? B8\" example.bin
+    mlch -s \"Hello World\" program.exe"
+)]
 struct Cli {
     #[arg(short, long, conflicts_with = "string")]
     bytes: bool,
