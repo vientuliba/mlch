@@ -21,25 +21,41 @@ fn read_binary(path: &std::path::PathBuf) -> Result<Vec<u8>, io::Error> {
     return bytes;
 }
 
-fn parse_pattern(pattern: &str) -> Result<Vec<u8>, num::ParseIntError> {
+fn parse_pattern(pattern: &str) -> Result<Vec<Option<u8>>, num::ParseIntError> {
     let bytes = pattern
         .split_whitespace()
-        .map(|x| u8::from_str_radix(x, 16))
+        .map(|x| match x {
+            "??" => Ok(None),
+            _ => u8::from_str_radix(x,16).map(Some),
+        })
         .collect();
- 
+
     return bytes;
 }
 
-fn find_pattern(data: &[u8], pattern: &[u8]) -> Vec<usize> {
-    let mut matches: Vec<usize> = Vec::new();
+fn find_pattern(data: &[u8], pattern: &[Option<u8>]) -> Vec<usize> {
+    let mut offsets = Vec::new();
+
+    if pattern.is_empty() {
+        return offsets;
+    }
 
     for (i, window) in data.windows(pattern.len()).enumerate() {
-        if window == pattern {
-            matches.push(i)
+        let mut matched = true;
+
+        for j in 0..pattern.len() {
+            if matches!(pattern[j], Some(byte) if byte != window[j]) {
+                matched = false;
+                break;
+            }
+        }
+
+        if matched {
+            offsets.push(i);
         }
     }
 
-    return matches;
+    return offsets;
 }
 
 fn print_finds(offsets: &[usize], pattern: &str) {
@@ -58,11 +74,17 @@ fn main(){
     let args = Cli::parse();
     println!("pattern: {:?}, path: {:?}", args.pattern, args.path);
 
-    let file_bytes: Vec<u8> = read_binary(&args.path).expect("Failed to read binary");
+    let file_bytes: Vec<u8> = read_binary(&args.path).unwrap_or_else(|err| {
+            eprintln!("Failed to read '{}': {}", args.path.display(), err);
+            std::process::exit(1);
+        });
     let pattern_bytes = if args.string {
-        args.pattern.as_bytes().to_vec()
+        args.pattern.bytes().map(Some).collect()
     } else {
-        parse_pattern(&args.pattern).expect("Invalid hex pattern")
+        parse_pattern(&args.pattern).unwrap_or_else(|err| {
+            eprintln!("Invalid hex pattern: {}", err);
+            std::process::exit(1);
+        })
     };
 
     let offsets = find_pattern(&file_bytes, &pattern_bytes);
